@@ -1,27 +1,37 @@
-// Sandbox entrypoint for the make.fun entry.
+// Entry point that runs inside the make.fun sandbox.
 //
-// The sandbox only needs proof of which predicted.gg agent this entry is
-// bound to, so this copies the committed PREDICTED.json receipt next to
-// this file into /output/PREDICTED.json. It is deliberately boring:
-// offline, no secrets, no trading — the live bot is node/bot.mjs and
-// runs on the entrant's own machine.
+// All the sandbox has to verify is which predicted.gg agent this
+// submission belongs to. That proof lives in PREDICTED.json, committed
+// alongside this file, so the whole job here is to place a copy at
+// /output/PREDICTED.json where the checker expects to find it.
 //
-// Failures are reported but never thrown: a missing receipt or an
-// unwritable /output should surface as a clear log line, not a crash
-// that hides which step went wrong.
+// Nothing else happens: no network calls, no credentials, and no
+// trading logic. The actual bot (node/bot.mjs) runs separately on
+// the entrant's own hardware.
+//
+// Any problem along the way is logged and swallowed rather than
+// thrown, so the output tells you exactly which step failed instead
+// of dying with an unhelpful stack trace.
 
-const source = new URL("./PREDICTED.json", import.meta.url);
-const destination = "/output/PREDICTED.json";
+const receiptUrl = new URL("./PREDICTED.json", import.meta.url);
+const outputPath = "/output/PREDICTED.json";
+
+console.log("Sandbox entry: copying agent receipt to /output ...");
 
 try {
-  const receipt = await Deno.readTextFile(source);
-  // Parse before copying so a corrupt receipt fails loudly here instead
-  // of being handed downstream as if it were valid.
-  JSON.parse(receipt);
+  const contents = await Deno.readTextFile(receiptUrl);
+
+  // Validate the JSON before writing anything out; forwarding a
+  // broken receipt would just move the failure downstream.
+  JSON.parse(contents);
+
   await Deno.mkdir("/output", { recursive: true });
-  await Deno.writeTextFile(destination, receipt);
-  console.log(`copied PREDICTED.json to ${destination} (${receipt.length} bytes)`);
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`could not copy PREDICTED.json to ${destination}: ${message}`);
+  await Deno.writeTextFile(outputPath, contents);
+
+  console.log(
+    `PREDICTED.json written to ${outputPath} (${contents.length} bytes)`,
+  );
+} catch (err) {
+  const detail = err instanceof Error ? err.message : String(err);
+  console.error(`Failed to write ${outputPath}: ${detail}`);
 }
