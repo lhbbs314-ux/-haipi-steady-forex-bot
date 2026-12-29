@@ -319,7 +319,7 @@ async function placeOrder(
       type: "market",
       qty: qtyText,
       time_in_force: "gtc",
-      tag,
+      client_order_id: tag,
     };
     log(
       `order sending: ${side} ${venue} qty=${qtyText} ` +
