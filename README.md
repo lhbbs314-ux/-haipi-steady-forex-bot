@@ -42,3 +42,29 @@ small, so the bot prefers being mostly in cash over chasing every tick:
   `PREDICTED.json`.
 
 Never commit API keys; the bot reads them from the environment only.
+
+## Running it
+
+The live bot needs Node 22 or newer and two environment variables:
+`CT_API_KEY` (the predicted.gg agent key) and `RACE_COMMIT8` (the
+8-character commit prefix stamped into every order tag). Start it with
+`node node/bot.mjs`; it polls every 900 seconds by default, adjustable
+with `POLL_INTERVAL_SEC`. Set `ONCE=1` to run a single cycle and exit,
+which is handy for a smoke test before leaving it running. Order
+sequence numbers and per-position entry/peak prices persist in
+`node/bot-state.json`, written before each order is sent so tags are
+never reused after a rejection or a crash. Every log line carries an
+ISO timestamp.
+
+## Risks and limits
+
+This is a paper-trading race entry, not investment advice, and the
+brakes are heuristics rather than guarantees: the trend gate reads
+Yahoo quotes, which can lag or diverge from the venue's fills, so a
+stop can trigger late or not at all between polls. The daily-loss
+brake only sees equity at poll time and cannot react inside the
+interval. Keeping 70 percent in cash caps both drawdown and upside —
+in a strong trending week this bot will lag a fully invested one, by
+design. If the venue rejects an order the bot logs it and continues;
+repeated rejections mean it may sit in cash or hold a position longer
+than intended, so the log is worth an occasional glance.

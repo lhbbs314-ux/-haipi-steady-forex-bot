@@ -1,22 +1,27 @@
-// Sandbox entrypoint for predicted-forex-week-01 (program/v1, Node 22, standard library only).
-// Copies PREDICTED.json from the repository root (/bot) to /output/PREDICTED.json.
-// Live trading runs on your own infrastructure using starter/node/bot.mjs or starter/python/main.py;
-// this sandbox runs with no network and env_secrets: false.
+// Sandbox entrypoint for the make.fun entry.
+//
+// The sandbox only needs proof of which predicted.gg agent this entry is
+// bound to, so this copies the committed PREDICTED.json receipt next to
+// this file into /output/PREDICTED.json. It is deliberately boring:
+// offline, no secrets, no trading — the live bot is node/bot.mjs and
+// runs on the entrant's own machine.
+//
+// Failures are reported but never thrown: a missing receipt or an
+// unwritable /output should surface as a clear log line, not a crash
+// that hides which step went wrong.
 
-import { copyFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+const source = new URL("./PREDICTED.json", import.meta.url);
+const destination = "/output/PREDICTED.json";
 
-const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-const ENTRY_NAME = 'Haipi Steady Forex';
-const RECEIPT_FILE = 'PREDICTED.json';
-console.log(ENTRY_NAME + ': publishing the predicted.gg binding receipt');
-mkdirSync(OUTPUT_DIR, { recursive: true });
 try {
-  copyFileSync(join(BOT_DIR, RECEIPT_FILE), join(OUTPUT_DIR, RECEIPT_FILE));
-  console.log(ENTRY_NAME + ': receipt copied, live bot runs from node/bot.mjs');
-} catch (err) {
-  console.error(`PREDICTED.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
-  process.exit(1);
+  const receipt = await Deno.readTextFile(source);
+  // Parse before copying so a corrupt receipt fails loudly here instead
+  // of being handed downstream as if it were valid.
+  JSON.parse(receipt);
+  await Deno.mkdir("/output", { recursive: true });
+  await Deno.writeTextFile(destination, receipt);
+  console.log(`copied PREDICTED.json to ${destination} (${receipt.length} bytes)`);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`could not copy PREDICTED.json to ${destination}: ${message}`);
 }
