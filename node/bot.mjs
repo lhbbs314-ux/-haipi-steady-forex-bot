@@ -133,19 +133,22 @@ function unwrap(body, ...keys) {
   return node;
 }
 
-// Venue symbols carry a feed suffix (EUR-USD.MASSIVE_FX); the strategy
-// works with the bare pair (EUR-USD). Convert at the API boundary only.
+// Venue symbols carry a feed suffix; orders go out as EUR-USD.MASSIVE_FX
+// but positions come back as EUR-USD.MASSIVE-FX (hyphen, not underscore).
+// Both spellings must canonicalize to the bare pair (EUR-USD), otherwise
+// held positions look like zero and the bot buys them again.
 const VENUE_SUFFIX = ".MASSIVE_FX";
+const VENUE_SUFFIXES = [".MASSIVE_FX", ".MASSIVE-FX", ".KRAKEN"];
 
 function canonicalSymbol(raw) {
-  let symbol = String(raw ?? "")
-    .trim()
-    .toUpperCase()
-    .replace("/", "-")
-    .replace("_", "-");
-  if (symbol.endsWith(VENUE_SUFFIX)) {
-    symbol = symbol.slice(0, -VENUE_SUFFIX.length);
+  let symbol = String(raw ?? "").trim().toUpperCase();
+  for (const suffix of VENUE_SUFFIXES) {
+    if (symbol.endsWith(suffix)) {
+      symbol = symbol.slice(0, -suffix.length);
+      break;
+    }
   }
+  symbol = symbol.replace("/", "-").replace("_", "-");
   // Tolerate a concatenated spelling (EURUSD) if the venue ever sends one.
   if (/^[A-Z]{6}$/.test(symbol)) {
     symbol = `${symbol.slice(0, 3)}-${symbol.slice(3)}`;
@@ -256,16 +259,27 @@ async function fetchPositions() {
       row.cost_basis_price,
       row.costBasisPrice,
     );
-    positions.set(symbol, {
-      symbol,
-      venueSymbol: venueSymbol(rawSymbol),
-      qty,
-      // Prefer the venue's own valuation; fall back to qty converted
-      // to USD (qty * price only when USD is the quote currency).
-      valueUsd: value ?? qtyToUsd(symbol, qty, price) ?? 0,
-      price,
-      entryPrice,
-    });
+    const valueUsd = value ?? qtyToUsd(symbol, qty, price) ?? 0;
+    const existing = positions.get(symbol);
+    if (existing) {
+      // Same pair reported under two suffix spellings: merge, don't
+      // let the second row hide the first.
+      existing.qty += qty;
+      existing.valueUsd += valueUsd;
+      existing.price ??= price;
+      existing.entryPrice ??= entryPrice;
+    } else {
+      positions.set(symbol, {
+        symbol,
+        venueSymbol: venueSymbol(rawSymbol),
+        qty,
+        // Prefer the venue's own valuation; fall back to qty converted
+        // to USD (qty * price only when USD is the quote currency).
+        valueUsd,
+        price,
+        entryPrice,
+      });
+    }
   }
   return positions;
 }
